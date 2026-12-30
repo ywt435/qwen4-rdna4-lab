@@ -61,3 +61,17 @@ class TestTuning(unittest.TestCase):
         rows = [dict(self.a[0], cached_tokens=None, reasoning_seen=False)]
         self.assertCountEqual(compare(rows, rows)["review"],
                               ["single_pair", "cache_unknown", "check_reasoning"])
+
+class TestPlan(unittest.TestCase):
+    def test_reference_and_rejections(self):
+        mod = load("check_plan")
+        plan = dict(admitted=True, world=1, job_known=False, avail=21*2**30,
+                    proc_cap=12000*2**20, pins=8749*2**20)
+        log = "\n".join(f"I   --{k}  {v}" for k, v in mod.EXPECTED.items())
+        log += "\nprefill staging 347.20 MiB\nvram split weights 10 GiB (experts 8 GiB)"
+        self.assertTrue(mod.inspect_plan(plan, log)["reference_match"])
+        for changes in (dict(admitted=False), dict(pins=plan["pins"]+1),
+                        dict(avail=19*2**30), dict(world=2)):
+            self.assertFalse(mod.inspect_plan(dict(plan, **changes), log)["reference_match"])
+        for bad in (log.replace("347.20", "0"), log.replace("15552", "15040"), log+log):
+            self.assertFalse(mod.inspect_plan(plan, bad)["reference_match"])
