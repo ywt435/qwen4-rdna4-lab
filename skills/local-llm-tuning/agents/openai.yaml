@@ -1,0 +1,3 @@
+interface:
+  display_name: "本地大模型调优"
+  short_description: "先评估本机资源与时间成本，再按任务对照推理速度和回答质量"

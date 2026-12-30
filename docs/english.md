@@ -1,5 +1,7 @@
 # Qwen4-35B-A3B on a 16 GB RX 9060 XT
 
+Optional [local inference skill](../skills/local-llm-tuning/SKILL.md) (Chinese instructions). Keep the folder intact. Ask your assistant for a read-only diagnosis and an estimate before committing GPU time. The bundled Python tools measure one local request and compare two sets of trials offline. Ask for results in your own language.
+
 Single Windows PC, i5-12600KF, 32 GB DDR4, one high-effort stream, 262144-token capacity. Brilliance 2026.12.25 based on Radiance 2.13.0. This is a small case study with one or two trials per arm.
 
 - At 237,683 input tokens, increasing prefill batch size from 640 to 2048 reduced time to the first streamed fragment from 110.42 to 56.02 s. Both answers had an ordering error.
