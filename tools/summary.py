@@ -1,4 +1,4 @@
-"""Recompute the four within-engine comparisons from sanitized measurements."""
+"""Recompute tuning and portable build comparisons from sanitized measurements."""
 import csv
 from pathlib import Path
 from statistics import mean, median
@@ -30,6 +30,19 @@ def compare(title, left, right, metric, total=False):
 
 
 def main():
+    portable = read("portable")
+    for stage in ("parser", "docs", "830000"):
+        arms = [[r for r in portable if r["stage"] == stage and r["build"] == build and r["run"] == "1"]
+                for build in ("original", "portable")]
+        if any(r["cached_tokens"] != "0" or int(r["thinking_chars"]) <= 0
+               for group in arms for r in group):
+            raise ValueError(f"Check cache and reasoning for {stage}")
+        for metric in ("decode", "ttft", "seconds"):
+            compare("Portable " + stage, *arms, metric)
+        repeat = [r for r in portable if r["stage"] == stage and r["build"] == "portable"
+                  and r["run"] == "2"]
+        if repeat:
+            compare("Repeat vs first " + stage, arms[1], repeat, "decode")
     for n in ("103410", "237683"):
         rows = [r for r in read("batch") if r["prompt"] == n]
         compare("Prefill " + n, *[[r for r in rows if r["batch"] == b]

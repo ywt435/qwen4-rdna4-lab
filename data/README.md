@@ -12,6 +12,7 @@
 |gate.csv|Order 为发行插件，Strip 为实验插件，cap 在此表代表策略|
 |host.csv|固定路由实验，hash 为算子输出 FNV，median_us 为微秒|
 |abc.csv|跨部署逐次记录，含截断和复测。repeat_24 是可见正文重复窗口最高出现次数，不能诊断思考循环|
+|portable.csv|同机原版 B 与分享包。original 为原版，portable 为分享包。run 是各组同题复测序号，830000 指源码字符数。预热请求不计入|
 
 prompt 或 tokens_in 为输入 token 数，n 或 tokens_out 为输出 token 数。ttft、seconds 单位秒，tps、decode 为 tok/s。thinking 与 thinking_chars 按字符计，reason 与 thinking_tokens 按 token 计。保留摘要用于审计，敏感原始日志、代码回答与个人配置不随库分发。
 
