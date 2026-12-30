@@ -1,6 +1,6 @@
 # 复现 B · Windows 单卡长文配置
 
-适合有独立测试目录、愿意自编 Brilliance 的用户。只想参考参数时看 [YAML](../examples/radiance.yaml) 即可。该文件是实验配置，仓库没有打包模型、引擎或驱动。
+直接使用请看 [Windows 免编译版](../portable/使用说明.txt)。下文供希望自编 Brilliance 的用户复现。只想参考参数时看 [YAML](../examples/radiance.yaml) 即可。源码仓库不含模型、引擎或驱动。
 
 ## 1 · 先准备匹配的构建
 

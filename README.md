@@ -6,6 +6,16 @@
 
 [复现主推方案](docs/profile-b.md) · [配置 YAML](examples/radiance.yaml) · [质量与失败](docs/quality.md) · [逐次数据](data/abc.csv) · [可选 AI 调优](skills/local-llm-tuning/SKILL.md) · [English](docs/english.md)
 
+## Windows 免编译启动
+
+使用独立发布包 **Qwen4-Lab-B-win-x64.zip**。解压后打开 `Qwen4-Lab.exe`，选择普通版 `qwen4-35b-a3b-iq4r-v4.rad`，点击「启动模型」。首次需确认下载约 521 MiB 的上游运行库，也可导入原版 ZIP。权重另备。GitHub 源码压缩包不含 EXE。
+
+![首次启动界面](portable/preview.png)
+
+[使用说明与离线准备](portable/使用说明.txt) · [启动器源码](portable/Launcher.cs) · [维护者构建说明](portable/README.md)
+
+这是预览版。本机已核验模型、运行库、内核选择、历史计划和内存不足保护。当前环境未通过引擎内存准入，尚未用这个新启动器完成端到端生成。下方速度来自同一引擎此前的实测。
+
 ## 本机推荐配置
 
 |项目|实测设置|
