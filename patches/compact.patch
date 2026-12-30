@@ -1,0 +1,135 @@
+--- a/core/engine_bringup.cpp
++++ b/core/engine_bringup.cpp
+@@ -5,6 +5,7 @@
+  * Separate from engine.cpp (the hot step loop), with which it shares only the Engine's fields.
+  */
+ #include "engine_priv.h"
++#include "rx_compact.h"
+ #if defined(_WIN32) && defined(BRL_BRT_THREADED)
+ #include "brt/rank_engine.h"
+ #endif
+@@ -3871,8 +3872,9 @@
+     in.pins = pins;
+     in.ram_store = ram_store;
+     in.relay_scratch = relay_scratch;
+-    in.misc = kHostMiscAllowance + (tier_pins >= 0 ? tier_pins : cfg.prefix_cache_mib * ((int64_t)1 << 20));
+-    if (start) in.taken = start->at_check(in.avail, in.pinned_now, kHostMiscAllowance, rad_mono_ns());
++    const int64_t allowance = kHostMiscAllowance - (rx_compact_loader(cfg) ? rx_saved : 0);
++    in.misc = allowance + (tier_pins >= 0 ? tier_pins : cfg.prefix_cache_mib * ((int64_t)1 << 20));
++    if (start) in.taken = start->at_check(in.avail, in.pinned_now, allowance, rad_mono_ns());
+     const int64_t usable = in.avail < 0 ? in.avail : in.avail + in.taken;   /* what the check goes by */
+ #if defined(_WIN32)
+     const HostAdmitOut o = host_admit(in, cap);
+@@ -3906,7 +3908,7 @@
+         RAD_INFO("host admission (%s): %s available now, %s before this start; it has taken %s of its %s "
+                  "loader and system allowance, which is not subtracted twice%s", when,
+                  host_admit_gib(in.avail).c_str(), host_admit_gib(start->before.avail).c_str(),
+-                 host_admit_gib(in.taken).c_str(), host_admit_gib(kHostMiscAllowance).c_str(),
++                 host_admit_gib(in.taken).c_str(), host_admit_gib(allowance).c_str(),
+                  in.taken || start->before.fresh(rad_mono_ns()) >= 0
+                      ? "" : " (the earlier reading is too old to count)");
+     if (!o.ok) {
+--- a/core/engine_load.cpp
++++ b/core/engine_load.cpp
+@@ -4,6 +4,7 @@
+  * RAD_LOADER_INTERNALS_TEST to test the private transfer/fill helpers.
+  */
+ #include "engine_priv.h"
++#include "rx_compact.h"
+ #if defined(_WIN32) && defined(BRL_BRT_THREADED)
+ #include "brt/rank_engine.h"
+ #include <array>
+@@ -614,7 +615,8 @@
+     /* Inputs share one budget-sized region, reused as weights finish: fresh memory per input
+      * would page-fault every 4 KiB, which dominates load CPU time. An input with no hole its size
+      * (larger than the budget, or fragmentation) gets its own allocation. */
+-    void start(int threads, int64_t budget, bool bounded_host_inputs = false) {
++    void start(int threads, int64_t budget, bool bounded_host_inputs = false, bool compact = false) {
++        compact_ = compact;
+ #if defined(_WIN32)
+         if (cold_attempted_ && (!cold_ || budget_ || done_ || bounded_host_inputs || budget != cold::region)) {
+             failed_ = true;
+@@ -630,6 +632,10 @@
+             region_ = (uint8_t*)p;
+             ::madvise(p, (size_t)budget_, MADV_HUGEPAGE);
+             holes_[0] = budget_;
++        } else if (compact_) {
++            failed_ = true;
++            status_ = RAD_E_NOMEM;
++            return;
+         }
+         int devs = 1;
+         bool any = false;
+@@ -953,7 +959,10 @@
+                 }
+             }
+ #if defined(_WIN32)
+-            if (cold_) {
++            if (compact_) {
++                // No spill on fragmentation. The null check below aborts the load.
++                s.in = nullptr;
++            } else if (cold_) {
+                 s.in = spills_[(size_t)i].get(*cold_, cold::Kind::Spill, s.in_bytes, cold_storage);
+             } else
+ #endif
+@@ -1149,6 +1158,7 @@
+         const bool partial_host = !s.dev &&
+             !(parts.size() == 1 && parts[0].first == 0 && parts[0].second == n);
+         if (partial_host) {
++            if (compact_) return RAD_E_FULL;
+             /* A layout hook writes a whole weight; neighbouring chunks may be unmapped. Keep
+              * one bounded output scratch, within kRefillHost's allowance, then clip CPU writes.
+              * Oversized background batches stay available for an ordinary demand restore. */
+@@ -1175,6 +1185,7 @@
+                 if (!out) return RAD_E_NOMEM;
+ #endif
+             } else {
++                if (compact_) return RAD_E_FULL; // ring only, no unbudgeted outputs
+                 tmp.reset(new uint8_t[(size_t)n]);
+                 out = tmp.get();
+             }
+@@ -1256,6 +1267,7 @@
+     int64_t budget_ = 0, held_ = 0, pending_ = 0, peak_ = 0;
+     bool done_ = false;
+     bool bounded_host_inputs_ = false;
++    bool compact_ = false;
+     bool audited_ = false;   /* finish() runs its delivery audit once; the destructor calls it again */
+     std::atomic<bool> failed_{false};
+     int status_ = RAD_OK;
+@@ -2764,7 +2776,10 @@
+         RAD_TRY(pool.bind_threaded(*threaded_, stop_requested_, runs, file_->size(), workers));
+     }
+ #endif
+-    pool.start(workers, 4ll << 30);
++    const bool compact = rx_compact_loader(cfg_);
++    if (compact) RAD_INFO("rx-compact: input arena 1024 MiB, no spills, ring outputs only");
++    pool.start(workers, compact ? rx_input_arena : 4ll << 30, false, compact);
++    if (compact && pool.failed()) return RAD_E_NOMEM;
+     const auto rt0 = std::chrono::steady_clock::now();
+     int sw_st = RAD_OK;
+     load_progress_.phase = LoadProgress::kReading;
+--- /dev/null
++++ b/core/rx_compact.h
+@@ -0,0 +1,22 @@
++#pragma once
++#include <cstdlib>
++#include <cstring>
++
++namespace rad {
++// For a single, text-only Qwen4 model. Never alter global policy, pin caps,
++// free-memory floor, fleet/restore accounting or the multi-rank loader.
++inline bool rx_compact_loader(const Config& cfg) {
++#if defined(_WIN32)
++    const char *v = std::getenv("BRILLIANCE_RX_COMPACT");
++    const std::string name = "qwen4-35b-a3b-iq4r-v4.rad";
++    return v && std::strcmp(v, "1") == 0 && cfg.tp == 1 && cfg.max_seqs == 1 &&
++           cfg.model.size() >= name.size() &&
++           cfg.model.compare(cfg.model.size()-name.size(), name.size(), name) == 0;
++#else
++    return false;
++#endif
++}
++constexpr int64_t rx_input_arena = 1024ll << 20;
++// Keep 256 MiB above the hard input limit for gather scratch and metadata.
++constexpr int64_t rx_saved = (4ll << 30) - rx_input_arena - (256ll << 20);
++}

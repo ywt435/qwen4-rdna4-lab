@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.rad
+*.gguf
+*.safetensors
+*.dll
+*.exe
+*.log
+*.server
+*.jsonl
+.env*
+answer*.txt
+models/
+private/
+*.bak

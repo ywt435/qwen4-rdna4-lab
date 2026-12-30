@@ -1,0 +1,26 @@
+server:
+  host: 127.0.0.1
+  port: 18167
+memory:
+  gpu-memory-mib: 15552
+scheduler:
+  load-timeout: 600s
+models:
+  qwen4-35b-a3b:
+    model: ./models/qwen4-35b-a3b-iq4r-v4.rad
+    tp: 1
+    max-num-seqs: 1
+    max-model-len: 262144
+    kv-cache-dtype: i8
+    placement: expert_tiered
+    host-pool-mib: 7680
+    prefix-cache-mib: 0
+    checkpoint-slots: 4
+    num-speculative-tokens: 2
+    draft-window: fixed
+    draft-hybrid: off
+    checkpoint-draft-window: true
+    ngram-placement: disk
+    max-num-batched-tokens: 2048
+    kv-streaming: 49152
+    kv-host-tokens: 262144

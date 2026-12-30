@@ -1,0 +1,48 @@
+--- a/libr4d/r4d_selftest.cpp
++++ b/libr4d/r4d_selftest.cpp
+@@ -10089,6 +10089,14 @@
+             const Proj& P = kProj[pi];
+             if (onlyB && B != onlyB) continue;
+             if (onlyP >= 0 && (int)(&P - kProj) != onlyP) continue;
++
++            std::vector<void*> pinsRX;
++            int countRX=std::getenv("RX_HOST")?std::atoi(std::getenv("RX_HOST")):0;
++            int startRX=std::getenv("RX_START")?std::atoi(std::getenv("RX_START")):0;
++            std::vector<int> liveRX;
++            for(int e=0;e<E;++e)if(offR[0][e+1]>offR[0][e])liveRX.push_back(e);
++            if(rot!=1||countRX<0||countRX>int(liveRX.size())||startRX<0)std::abort();
++            std::printf("RXHOST %d live %d start %d\n",countRX,int(liveRX.size()),startRX);
+             const int64_t Nc[2] = { P.n0, P.n1 }, Kc[2] = { P.k0, P.k1 };
+             const int64_t N = std::max(P.n0, P.n1), K = std::max(P.k0, P.k1), nkb = K / 128;
+             std::vector<RadParam> lp = { PI("N", Nc[0]), PI("K", Kc[0]), PI("N_odd", Nc[1]),
+@@ -10145,6 +10153,14 @@
+                     const size_t ja = std::getenv("R4D_PERF_IQR_ALIAS") ? 0 : (size_t)j;
+                     wp[(size_t)j] = dw + ja * wb;
+                     sp[(size_t)j] = dsc + ja * sb;
++                    for(int z=0;z<countRX;++z)if(liveRX[(startRX+z)%liveRX.size()]==2*j+q){
++                        void *host=nullptr,*dev=nullptr;
++                        hip_ck(hipHostMalloc(&host,wb+sb,hipHostMallocMapped),"host",__LINE__);
++                        hip_ck(hipHostGetDevicePointer(&dev,host,0),"mapped",__LINE__);
++                        std::memcpy(host,wq.data(),wq.size());
++                        std::memcpy((char*)host+wb,wsc.data(),wsc.size());
++                        wp[j]=dev;sp[j]=(char*)dev+wb;pinsRX.push_back(host);
++                    }
+                 }
+                 wt[q] = dalloc(wp.size() * sizeof(void*));
+                 stb[q] = dalloc(sp.size() * sizeof(void*));
+@@ -10187,6 +10203,7 @@
+                 tsR[(size_t)ri][5] = T(d_ofR[(size_t)ri], RAD_I32, { E + 1 });
+                 aR[(size_t)ri].t = tsR[(size_t)ri].data();
+             }
++            if(int(pinsRX.size())!=countRX)std::abort();
+             int rc = RAD_OK;
+             for (int i = 0; i < 3 * (int)rot && rc == RAD_OK; ++i)
+                 rc = r->launch(&aR[(size_t)(i % rot)], (RadStream) nullptr);
+@@ -10290,6 +10307,7 @@
+                             flop / (us * 1e6), wbytes / (us * 1e3), (unsigned long long)hsh,
+                             pi == 0 ? "" : hsh == h0 ? "  == first" : "  DIFFERS");
+             }
++            for(auto v:pinsRX)hip_ck(hipHostFree(v),"release",__LINE__);
+             if (pin_long) pin_long(0);
+             dfree_all();
+         }

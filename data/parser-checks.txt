@@ -1,0 +1,24 @@
+abcA_df6df0d 65d17f90bed9ae2332f51cd1bd9b997fa69efe308510c40ff1fa9064cc9c8aec
+real True 30 30
+duplicate True 2 2
+broken True 0 0
+spacing False 0 1
+lazy True
+abcB_e15ff1d 398d637b7d81c64358341e8327de641f928135a6447570ffd137f5e7dab80f3f
+real True 30 30
+duplicate True 2 2
+broken True 0 0
+spacing False 0 1
+lazy True
+abcB_7e29811 398d637b7d81c64358341e8327de641f928135a6447570ffd137f5e7dab80f3f
+real True 30 30
+duplicate True 2 2
+broken True 0 0
+spacing False 0 1
+lazy True
+abcC_032b14c e8fa35673b0cec787a918a1da8bb8a69924e843c026b45828f7d9faaf0b1fbfe
+real True 30 30
+duplicate True 2 2
+broken True 0 0
+spacing True 1 1
+lazy True

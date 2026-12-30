@@ -1,0 +1,34 @@
+--- a/libr4d/r4d_moe_iqr.hip
++++ b/libr4d/r4d_moe_iqr.hip
+@@ -738,9 +738,13 @@
+      * the 16-bit mask when blockIdx.z is unused and CWSR trap state can leak into upper bits).
+      * Brilliance: without upstream's compact runs, which this file does not take. */
+     const uint32_t bid = blockIdx.x;
+-    const uint32_t slow = bid / grid_fast;
+-    const uint32_t fast = bid - slow * grid_fast;
+-    const uint32_t by = (mode & 32u) ? fast : slow;
++    // For 1024 output columns, all decode geometries have a multiple of 4 N blocks.
++    // Four adjacent blocks per run, then rotate runs before the next stripe.
++    const bool stripe = !MAP && (mode & 128u);
++    const uint32_t linear = stripe ? bid >> 2 : bid;
++    const uint32_t slow = linear / grid_fast;
++    const uint32_t fast = linear - slow * grid_fast;
++    const uint32_t by = stripe ? (slow << 2) + (bid & 3u) : ((mode & 32u) ? fast : slow);
+     const uint32_t bx = (mode & 32u) ? slow : fast;
+     moe_iqr_body<F, KW, RTB, MAP, NT, TPW, PK, PAIRS>(X, XS, c_0, c_1, c_2, c_3, sorted, off, Y, map,
+                                            T, fy, n_expert, inv_k, x_ld, xs_ld, y_ld, mode,
+@@ -1241,6 +1245,14 @@
+     if (g.gx <= 65535u &&
+         ((yfast_mode == 1 && !band) || yfast_mode == 2 || (yfast_mode == 3 && (!band || g.dec_map))))
+         g.mode |= 32u;
++    if (band && !g.map && !a_sorted && g.N == 1024 && g.nkb == 16 && T <= 24 && !(g.mode & 32u)) {
++        static const int policy=[](){const char* p=std::getenv("RX_STRIPE");return p?std::atoi(p):0;}();
++        if (policy==4) g.mode |= 128u;
++        if (policy==2) g.mode |= 32u;
++        static std::atomic<unsigned> seen(0);
++        if (!(seen.fetch_or(1u<<T) & (1u<<T)))
++            std::fprintf(stderr,"RXSTRIPE policy=%d T=%u gx=%u dispatch=%u flags=%u dotwide=%d\n",policy,g.T,g.gx,g.dispatch_rows,g.mode,int(g.dot_wide));
++    }
+ 
+     int rc = R4D_NO(RAD_E_DTYPE);
+ #define R4D_MOEIQR_CASE(b_, l_)                                                                   \
